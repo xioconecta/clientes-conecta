@@ -110,6 +110,7 @@ tbody tr.click{cursor:pointer}tbody tr.click:hover{background:var(--chip)}
 td b{font-weight:600}
 .tbl td:first-child{min-width:170px}.tbl th,.tbl td{padding-inline:10px}@media(max-width:600px){.tbl td:first-child{min-width:0}}
 td small{display:block;color:var(--muted);font-size:12px}
+a.ig{display:block;font-size:13px;font-weight:500}
 .num{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
 .nw{white-space:nowrap}
 .tag{display:inline-block;padding:3px 11px;border-radius:999px;font-size:12px;font-weight:600;background:var(--soft);color:var(--brand2);white-space:nowrap}
@@ -151,6 +152,10 @@ dialog::backdrop{background:#020818c7}
 .full{grid-column:1/-1}
 .hint{font-size:13px;color:var(--muted);margin:10px 0 0}
 .hint.bad{color:var(--bad)}
+.calc{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;margin-top:14px;padding:14px 16px;border-radius:16px;background:var(--soft);font-size:14px}
+.calc span{color:var(--muted)}.calc b{font-size:17px;font-variant-numeric:tabular-nums}.calc i{font-style:normal;color:var(--muted)}
+.calc .eq{color:var(--brand2)}
+.qfoot{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between}.qfoot .hint{margin-top:10px}
 .qt{width:100%;border-collapse:collapse;font-size:14px;margin-top:12px}
 .qt th{font-size:12px;padding:6px}
 .qt td{padding:5px;border:0}
@@ -295,6 +300,7 @@ dialog::backdrop{background:#020818c7}
           <label class="full">Nombre<input id="f_nombre" required placeholder="Nombre y apellido"></label>
           <label>Fecha de la llamada de venta<input id="f_ingreso" type="date" required></label>
           <label>Teléfono o contacto<input id="f_contacto" placeholder="+51 …"></label>
+          <label>Usuario de Instagram<input id="f_ig" placeholder="@usuario" autocapitalize="off" spellcheck="false"></label>
           <label class="full">Grabación de la llamada (Fathom)<input id="f_llamada" type="url" placeholder="https://fathom.video/…"></label>
         </div></div>
       <div class="sec"><h3><i>2</i>Programa</h3>
@@ -307,20 +313,21 @@ dialog::backdrop{background:#020818c7}
       <div class="sec"><h3><i>3</i>Precio y seña</h3>
         <div class="fs">
           <label>Moneda<select id="f_moneda"><option value="PEN">Soles (S/)</option><option value="USD">Dólares (US$)</option></select></label>
-          <label>Total a pagar<input id="f_total" type="number" min="0" step="0.01" placeholder="0"></label>
-          <label>Seña (monto)<input id="f_senaMonto" type="number" min="0" step="0.01" placeholder="0"></label>
+          <label>Precio total del programa<input id="f_total" type="number" min="0" step="0.01" placeholder="0"></label>
+          <label>Seña que dejó<input id="f_senaMonto" type="number" min="0" step="0.01" placeholder="0"></label>
           <label>Fecha de la seña<input id="f_senaFecha" type="date"></label>
           <label>Dónde pagó la seña<select id="f_senaMetodo"></select></label>
-        </div></div>
+        </div>
+        <div class="calc" id="calc"></div></div>
       <div class="sec"><h3><i>4</i>Cuotas</h3>
         <div class="fs">
           <label>Número de cuotas<input id="f_n" type="number" min="0" step="1" value="1"></label>
           <label>Primera cuota vence<input id="f_primera" type="date"></label>
           <label>Cada cuánto<select id="f_cada"><option value="1">Cada mes</option><option value="0.5">Cada 15 días</option><option value="0.25">Cada semana</option></select></label>
         </div>
-        <p class="hint">Las cuotas se calculan solas con el total menos la seña. Puedes cambiar el monto o la fecha de cualquiera.</p>
+        <p class="hint">La seña es parte del precio: lo que falta se reparte solo entre las cuotas. Puedes cambiar el monto o la fecha de cualquiera.</p>
         <div class="scroll"><table class="qt"><thead><tr><th>Cuota</th><th>Monto</th><th>Vence</th><th>Pagada</th><th>Fecha de pago</th><th>Dónde pagó</th></tr></thead><tbody id="qRows"></tbody></table></div>
-        <p class="hint" id="qCheck"></p>
+        <div class="qfoot"><p class="hint" id="qCheck"></p><button type="button" class="sm" id="qFix" hidden>Repartir de nuevo</button></div>
       </div>
       <div class="sec"><h3><i>5</i>Notas</h3>
         <textarea id="f_notas" rows="3" placeholder="Qué lo convenció, objeciones, acuerdos…" aria-label="Notas"></textarea></div>
@@ -481,7 +488,7 @@ function renderDash(){
 // ---------- clientes ----------
 function filtered(){
   const q=$('#q').value.trim().toLowerCase(),fp=$('#fProg').value,fe=$('#fEst').value;
-  return clients.filter(c=>(!q||`${c.nombre} ${c.contacto||''} ${c.notas||''}`.toLowerCase().includes(q))&&(!fp||c.programa===fp)&&
+  return clients.filter(c=>(!q||`${c.nombre} ${c.contacto||''} ${c.ig||''} ${c.notas||''}`.toLowerCase().includes(q))&&(!fp||c.programa===fp)&&
     (!fe||(fe==='late'?lateOf(c).length>0:fe==='paid'?c.total>0&&pendOf(c)<=0:estado(c)===fe))).sort((a,b)=>(b.ingreso||'').localeCompare(a.ingreso||''));
 }
 const blank=`<div class="blank"><h3>Aún no hay clientes</h3><p>Añade el primero con su programa, su seña y sus cuotas.</p><button class="btn" data-add>+ Añadir cliente</button></div>`;
@@ -497,7 +504,7 @@ function renderClients(){
     const cur=c.moneda,e=estado(c),lt=lateOf(c).length,pq=c.cuotas.filter(q=>q.pagada).length;
     const call=/^https:\/\//.test(c.llamada||'')?`<a class="call" href="${esc(c.llamada)}" target="_blank" rel="noopener">Ver ↗</a>`:'<span style="color:var(--dim)">—</span>';
     return `<tr class="click" data-id="${esc(c.id)}" tabindex="0">
-      <td><b>${esc(c.nombre)}</b><small>Llamada ${fd(c.ingreso)}${c.creadoPor?` · <span class="by">añadido por ${esc(who(c.creadoPor))}</span>`:''}</small></td>
+      <td><b>${esc(c.nombre)}</b>${/^[A-Za-z0-9._]{1,30}$/.test(c.ig||'')?`<a class="call ig" href="https://instagram.com/${esc(c.ig)}" target="_blank" rel="noopener">@${esc(c.ig)}</a>`:''}<small>Llamada ${fd(c.ingreso)}${c.creadoPor?` · <span class="by">añadido por ${esc(who(c.creadoPor))}</span>`:''}</small></td>
       <td class="nw"><span class="tag ${c.programa==='Pro'?'pro':''}">${esc(c.programa)}</span> <span class="tag ${estCls[e]}">${e}</span></td>
       <td class="nw">${fd(c.inicio)}</td><td class="nw">${fd(c.fin)}</td>
       <td class="num">${Number(c.sena?.monto)?money(c.sena.monto,cur):'—'}<small>${c.sena?.fecha?fd(c.sena.fecha):''}</small></td>
@@ -567,7 +574,7 @@ async function save(o){
 }
 
 // ---------- form ----------
-const F=['nombre','ingreso','contacto','llamada','programa','duracion','inicio','fin','moneda','total','notas'];
+const F=['nombre','ingreso','contacto','ig','llamada','programa','duracion','inicio','fin','moneda','total','notas'];
 let rows=[];
 function drawRows(){
   $('#qRows').innerHTML=rows.map((q,i)=>`<tr data-i="${i}"><td class="nw">Cuota ${i+1}</td>
@@ -578,25 +585,40 @@ function drawRows(){
     <td><select data-k="metodo" aria-label="Dónde pagó cuota ${i+1}"${q.pagada?'':' disabled'}><option value="">—</option>${opts(METODOS,q.metodo)}</select></td></tr>`).join('');
   check();
 }
-function check(){
-  const cur=$('#f_moneda').value,t=Number($('#f_total').value||0),s=Number($('#f_senaMonto').value||0),sq=rows.reduce((a,q)=>a+Number(q.monto||0),0),diff=r2(t-s-sq);
-  const e=$('#qCheck');e.className='hint'+(t&&Math.abs(diff)>0.009?' bad':'');
-  e.textContent=!t?'Escribe el total a pagar para calcular las cuotas.':Math.abs(diff)<0.01?`Seña ${money(s,cur)} + cuotas ${money(sq,cur)} = total ${money(t,cur)}. Cuadra.`:`Seña + cuotas suman ${money(s+sq,cur)}, pero el total es ${money(t,cur)} (${diff>0?'faltan':'sobran'} ${money(Math.abs(diff),cur)}).`;
+const num=id=>Math.max(0,Number($(id).value||0));
+function calcBox(){
+  const cur=$('#f_moneda').value,t=num('#f_total'),sa=num('#f_senaMonto'),rest=Math.max(0,r2(t-sa)),n=rows.length;
+  $('#calc').innerHTML=t?`<span>Precio</span><b>${esc(money(t,cur))}</b><i>−</i><span>Seña</span><b>${esc(money(sa,cur))}</b><i>=</i><span>Falta pagar</span><b class="eq">${esc(money(rest,cur))}</b>${n?`<span>en ${n} ${n===1?'cuota':'cuotas'}</span>`:''}`:'<span>Escribe el precio total y la seña para ver cuánto falta pagar.</span>';
 }
-function regen(){
-  if(rows.some(q=>q.pagada)){check();return}
-  const n=Math.max(0,Math.floor(Number($('#f_n').value||0))),t=Number($('#f_total').value||0),s=Number($('#f_senaMonto').value||0);
-  const first=$('#f_primera').value||$('#f_inicio').value||TODAY,base=n?Math.floor((t-s)/n*100)/100:0;
-  rows=Array.from({length:n},(_,i)=>({monto:i===n-1?r2(t-s-base*(n-1)):base,vence:step(first,$('#f_cada').value,i),pagada:false,fechaPago:'',metodo:''}));
+function check(){
+  calcBox();
+  const cur=$('#f_moneda').value,t=num('#f_total'),sa=num('#f_senaMonto'),sq=rows.reduce((a,q)=>a+Number(q.monto||0),0),diff=r2(t-sa-sq);
+  const e=$('#qCheck'),bad=t>0&&Math.abs(diff)>0.009;
+  e.className='hint'+(bad?' bad':'');$('#qFix').hidden=!bad||!rows.some(q=>!q.pagada);
+  e.textContent=!t?'':!rows.length?(diff>0.009?`Sin cuotas: falta cobrar ${money(diff,cur)}.`:'Pagado completo con la seña.'):!bad?`Las cuotas suman ${money(sq,cur)}: cuadra con lo que falta pagar.`:`Las cuotas suman ${money(sq,cur)}, pero falta pagar ${money(t-sa,cur)} (${diff>0?'faltan':'sobran'} ${money(Math.abs(diff),cur)}).`;
+}
+// reparte lo que falta (precio − seña − cuotas ya pagadas) entre las cuotas pendientes
+function regen(redate){
+  const n=Math.max(0,Math.floor(Number($('#f_n').value||0))),t=num('#f_total'),sa=num('#f_senaMonto');
+  const first=$('#f_primera').value||$('#f_inicio').value||TODAY,cada=$('#f_cada').value;
+  while(rows.length>n){const i=rows.map(q=>q.pagada).lastIndexOf(false);if(i<0)break;rows.splice(i,1)}
+  while(rows.length<n)rows.push({monto:0,vence:'',pagada:false,fechaPago:'',metodo:''});
+  rows.forEach((q,i)=>{if(!q.pagada&&(redate||!q.vence))q.vence=step(first,cada,i)});
+  const open=rows.filter(q=>!q.pagada),paid=rows.filter(q=>q.pagada).reduce((a,q)=>a+Number(q.monto||0),0);
+  const rest=Math.max(0,r2(t-sa-paid)),k=open.length;
+  if(k){const whole=Number.isInteger(rest),base=whole?Math.floor(rest/k):Math.floor(rest/k*100)/100;
+    open.forEach((q,i)=>q.monto=i===k-1?r2(rest-base*(k-1)):base)}
   drawRows();
 }
+$('#qFix').onclick=()=>regen(false);
 $('#qRows').addEventListener('input',e=>{const k=e.target.dataset.k,i=+e.target.closest('tr').dataset.i;if(!k)return;
   if(k==='pagada'){rows[i].pagada=e.target.checked;if(e.target.checked&&!rows[i].fechaPago){rows[i].fechaPago=TODAY;rows[i].metodo=rows[i].metodo||$('#f_senaMetodo').value}drawRows();return}
   rows[i][k]=k==='monto'?Number(e.target.value||0):e.target.value;check()});
-['#f_n','#f_total','#f_senaMonto','#f_primera','#f_cada'].forEach(s=>$(s).addEventListener('input',regen));
+['#f_n','#f_total','#f_senaMonto'].forEach(s=>$(s).addEventListener('input',()=>regen(false)));
+['#f_primera','#f_cada'].forEach(s=>$(s).addEventListener('input',()=>regen(true)));
 $('#f_moneda').addEventListener('input',check);
 const autoFin=()=>{const f=addM($('#f_inicio').value,Number($('#f_duracion').value||0));if(f)$('#f_fin').value=f};
-$('#f_inicio').addEventListener('input',()=>{autoFin();if(!rows.some(q=>q.pagada)&&!$('#f_primera').dataset.touched){$('#f_primera').value=$('#f_inicio').value;regen()}});
+$('#f_inicio').addEventListener('input',()=>{autoFin();if(!$('#f_primera').dataset.touched){$('#f_primera').value=$('#f_inicio').value;regen(true)}});
 $('#f_duracion').addEventListener('input',autoFin);
 $('#f_primera').addEventListener('change',()=>$('#f_primera').dataset.touched=1);
 $('#f_senaMetodo').innerHTML=opts(METODOS);$('#p_metodo').innerHTML=opts(METODOS);
@@ -610,7 +632,7 @@ function openForm(c){
   rows=(v.cuotas||[]).map(q=>({...q}));
   $('#f_n').value=c?rows.length:1;$('#f_primera').value=rows[0]?.vence||v.inicio||TODAY;
   if(c)$('#f_primera').dataset.touched=1;
-  if(!c)regen();else drawRows();
+  if(!c)regen(true);else drawRows();
   $('#dTitle').textContent=c?c.nombre:'Nuevo cliente';
   $('#audit').textContent=c&&c.creadoPor?`Añadido por ${who(c.creadoPor)} el ${fd(ymd(c.creado))}${c.actualizadoPor&&c.actualizado!==c.creado?` · última edición: ${who(c.actualizadoPor)}, ${fd(ymd(c.actualizado))}`:''}`:'';$('#del').hidden=!c;
   $('#dlg').showModal();if(!c)$('#f_nombre').focus();
@@ -619,6 +641,7 @@ $('#form').addEventListener('submit',async e=>{
   e.preventDefault();
   const o={};for(const k of F)o[k]=$('#f_'+k).value.trim();
   o.duracion=Number(o.duracion||0);o.total=Number(o.total||0);
+  o.ig=(o.ig||'').replace(/^https?:\/\/(www\.)?instagram\.com\//i,'').replace(/^@+/,'').replace(/[/?#].*$/,'').trim();
   o.sena={monto:Number($('#f_senaMonto').value||0),fecha:$('#f_senaFecha').value,metodo:$('#f_senaMetodo').value,por:editing?.sena?.por||editing?.creadoPor||uid};
   o.cuotas=rows.map(q=>({monto:Number(q.monto||0),vence:q.vence||'',pagada:!!q.pagada,fechaPago:q.pagada?(q.fechaPago||TODAY):'',metodo:q.pagada?(q.metodo||''):'',por:q.pagada?(q.por||uid):''}));
   o.id=editing?.id||('c'+Date.now().toString(36)+Math.random().toString(36).slice(2,6));o.creado=editing?.creado||new Date().toISOString();o.creadoPor=editing?.creadoPor||uid;
@@ -659,8 +682,8 @@ $('#viewSeg').addEventListener('click',e=>{const b=e.target.closest('button');if
 $('#qSeg').addEventListener('click',e=>{const b=e.target.closest('button');if(b){st.qf=b.dataset.f;render()}});
 ['#q','#fProg','#fEst'].forEach(s=>$(s).addEventListener('input',renderClients));
 $('#copy').onclick=async()=>{
-  const h=['Nombre','Fecha llamada','Programa','Estado','Duración (meses)','Inicio','Fin','Moneda','Total','Seña','Fecha seña','Pagado','Falta','Cuotas','Cronograma','Llamada','Notas'];
-  const r=filtered().map(c=>[c.nombre,c.ingreso,c.programa,estado(c),c.duracion,c.inicio,c.fin,c.moneda,c.total,c.sena?.monto||0,c.sena?.fecha||'',paidOf(c),pendOf(c),c.cuotas.length,c.cuotas.map((q,i)=>`C${i+1} ${q.monto} vence ${q.vence}${q.pagada?' pagada '+q.fechaPago:''}`).join(' | '),c.llamada||'',(c.notas||'').replace(/\s+/g,' ')]);
+  const h=['Nombre','Instagram','Fecha llamada','Programa','Estado','Duración (meses)','Inicio','Fin','Moneda','Total','Seña','Fecha seña','Pagado','Falta','Cuotas','Cronograma','Llamada','Notas'];
+  const r=filtered().map(c=>[c.nombre,c.ig?'@'+c.ig:'',c.ingreso,c.programa,estado(c),c.duracion,c.inicio,c.fin,c.moneda,c.total,c.sena?.monto||0,c.sena?.fecha||'',paidOf(c),pendOf(c),c.cuotas.length,c.cuotas.map((q,i)=>`C${i+1} ${q.monto} vence ${q.vence}${q.pagada?' pagada '+q.fechaPago:''}`).join(' | '),c.llamada||'',(c.notas||'').replace(/\s+/g,' ')]);
   try{await navigator.clipboard.writeText([h,...r].map(x=>x.join('\t')).join('\n'));toast('Copiada: pégala en Excel o Sheets')}catch(e){toast('No se pudo copiar')}
 };
 
